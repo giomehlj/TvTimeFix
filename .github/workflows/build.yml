@@ -1,0 +1,48 @@
+name: Build APK from proj.tgz
+# Fixed file: never needs to change. To update the app, replace proj.tgz only.
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - proj.tgz
+      - .github/workflows/build.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract proj.tgz
+        run: |
+          mkdir -p work
+          tar -xzf proj.tgz -C work
+          ls -la work
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Build debug APKs
+        working-directory: work
+        run: gradle assembleDebug --no-daemon
+      - name: Collect APKs
+        run: |
+          mkdir -p out
+          find work -path '*/build/outputs/apk/debug/*.apk' -exec cp {} out/ \;
+          [ -f work/RELEASE_NOTES.txt ] || echo "build ${{ github.run_number }}" > work/RELEASE_NOTES.txt
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: out/*.apk
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: build ${{ github.run_number }}
+          body_path: work/RELEASE_NOTES.txt
+          files: out/*.apk
